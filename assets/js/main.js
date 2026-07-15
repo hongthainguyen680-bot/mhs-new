@@ -149,6 +149,7 @@
   // Dữ liệu được gửi dạng JSON tới Google Apps Script; ảnh được chuyển Base64.
   const form = document.getElementById('repair-form');
   const status = document.getElementById('form-status');
+  let isRepairFormSubmitting = false;
 
   function normalizePhone(value) {
     let phone = String(value || '').replace(/\D/g, '');
@@ -180,11 +181,17 @@
 
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
+    event.stopPropagation();
+    event.stopImmediatePropagation();
+
+    if (isRepairFormSubmitting) return;
+    isRepairFormSubmitting = true;
     showFormStatus('');
 
     const endpoint = form.dataset.endpoint?.trim();
     if (!endpoint) {
       showFormStatus('Form chưa được kết nối Google Apps Script.', 'error');
+      isRepairFormSubmitting = false;
       return;
     }
 
@@ -197,15 +204,18 @@
     if (name.length < 2) {
       showFormStatus('Vui lòng nhập họ và tên.', 'error');
       form.querySelector('[name="name"]')?.focus();
+      isRepairFormSubmitting = false;
       return;
     }
     if (!/^0\d{9}$/.test(phone)) {
       showFormStatus('Vui lòng nhập số điện thoại Việt Nam gồm 10 số.', 'error');
       form.querySelector('[name="phone"]')?.focus();
+      isRepairFormSubmitting = false;
       return;
     }
     if (!service) {
       showFormStatus('Vui lòng chọn dịch vụ.', 'error');
+      isRepairFormSubmitting = false;
       return;
     }
 
@@ -213,10 +223,12 @@
     if (photoFile && photoFile.size > 0) {
       if (!allowedTypes.includes(photoFile.type)) {
         showFormStatus('Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.', 'error');
+        isRepairFormSubmitting = false;
         return;
       }
       if (photoFile.size > 5 * 1024 * 1024) {
         showFormStatus('Ảnh không được vượt quá 5 MB.', 'error');
+        isRepairFormSubmitting = false;
         return;
       }
     }
@@ -269,7 +281,12 @@
       const result = await response.json();
       if (!result.success) throw new Error(result.message || 'Không thể lưu thông tin.');
 
-      showFormStatus(`Đã gửi thành công${result.customerCode ? ` — Mã: ${result.customerCode}` : ''}. iHat sẽ liên hệ lại sớm!`, 'success');
+      if (result.duplicate) {
+        showFormStatus('Thông tin này đã được tiếp nhận. Vui lòng không gửi lại nhiều lần.', 'success');
+      } else {
+        showFormStatus(`Đã gửi thành công${result.customerCode ? ` — Mã: ${result.customerCode}` : ''}. iHat sẽ liên hệ lại sớm!`, 'success');
+      }
+      console.log('Apps Script response:', result);
       form.reset();
       if (typeof window.gtag === 'function') {
         window.gtag('event', 'generate_lead', { service, customer_code: result.customerCode || '' });
@@ -278,6 +295,7 @@
       console.error(error);
       showFormStatus('Chưa gửi được thông tin. Vui lòng gọi 0928 76 55 86 hoặc nhắn Zalo.', 'error');
     } finally {
+      isRepairFormSubmitting = false;
       if (submitButton) {
         submitButton.disabled = false;
         submitButton.textContent = originalText;

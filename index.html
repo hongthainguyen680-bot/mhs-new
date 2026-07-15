@@ -25,248 +25,6 @@
   }
   </script>
 </head>
-<script>
-document.addEventListener('DOMContentLoaded', function () {
-  const form = document.getElementById('repair-form');
-  const statusElement = document.getElementById('form-status');
-
-  if (!form || !statusElement) {
-    return;
-  }
-
-  form.addEventListener('submit', async function (event) {
-    event.preventDefault();
-
-    const endpoint = form.dataset.endpoint.trim();
-    const submitButton = form.querySelector(
-      'button[type="submit"]'
-    );
-
-    if (!endpoint) {
-      showStatus(
-        'Form chưa được kết nối Google Sheets.',
-        'error'
-      );
-      return;
-    }
-
-    const formData = new FormData(form);
-
-    const name = String(
-      formData.get('name') || ''
-    ).trim();
-
-    const phone = normalizePhone(
-      formData.get('phone')
-    );
-
-    const service = String(
-      formData.get('service') || ''
-    ).trim();
-
-    const issue = String(
-      formData.get('issue') || ''
-    ).trim();
-
-    const photoFile = formData.get('photo');
-
-    if (name.length < 2) {
-      showStatus(
-        'Vui lòng nhập họ và tên.',
-        'error'
-      );
-      return;
-    }
-
-    if (!/^0\d{9}$/.test(phone)) {
-      showStatus(
-        'Vui lòng nhập đúng số điện thoại gồm 10 số.',
-        'error'
-      );
-      return;
-    }
-
-    if (!service) {
-      showStatus(
-        'Vui lòng chọn dịch vụ.',
-        'error'
-      );
-      return;
-    }
-
-    if (
-      photoFile &&
-      photoFile.size > 5 * 1024 * 1024
-    ) {
-      showStatus(
-        'Ảnh không được vượt quá 5 MB.',
-        'error'
-      );
-      return;
-    }
-
-    const allowedTypes = [
-      'image/jpeg',
-      'image/png',
-      'image/webp'
-    ];
-
-    if (
-      photoFile &&
-      photoFile.size > 0 &&
-      !allowedTypes.includes(photoFile.type)
-    ) {
-      showStatus(
-        'Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.',
-        'error'
-      );
-      return;
-    }
-
-    try {
-      setSubmitting(true);
-
-      let photo = null;
-
-      if (photoFile && photoFile.size > 0) {
-        const base64 = await fileToBase64(photoFile);
-
-        photo = {
-          name: photoFile.name,
-          mimeType: photoFile.type,
-          base64: base64
-        };
-      }
-
-      const payload = {
-        name: name,
-        phone: phone,
-        service: service,
-        issue: issue,
-        pageUrl: window.location.href,
-        photo: photo
-      };
-
-      /*
-       * Không đặt Content-Type: application/json.
-       * text/plain giúp tránh yêu cầu OPTIONS preflight
-       * trong nhiều môi trường hosting.
-       */
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: {
-          'Content-Type': 'text/plain;charset=utf-8'
-        },
-        body: JSON.stringify(payload)
-      });
-
-      if (!response.ok) {
-        throw new Error(
-          'Máy chủ trả về lỗi ' + response.status
-        );
-      }
-
-      const result = await response.json();
-
-      if (!result.success) {
-        throw new Error(
-          result.message || 'Không thể lưu thông tin.'
-        );
-      }
-
-      showStatus(
-        'Đã gửi thông tin thành công. iHat sẽ liên hệ lại sớm!',
-        'success'
-      );
-
-      form.reset();
-
-      /*
-       * Có thể gửi sự kiện GA4 hoặc Meta Pixel tại đây.
-       */
-      if (typeof window.gtag === 'function') {
-        window.gtag('event', 'generate_lead', {
-          service: service
-        });
-      }
-
-    } catch (error) {
-      console.error(error);
-
-      showStatus(
-        'Chưa gửi được thông tin. Vui lòng gọi 0928 76 55 86 hoặc nhắn Zalo.',
-        'error'
-      );
-
-    } finally {
-      setSubmitting(false);
-    }
-
-    function setSubmitting(isSubmitting) {
-      if (!submitButton) {
-        return;
-      }
-
-      submitButton.disabled = isSubmitting;
-
-      submitButton.textContent = isSubmitting
-        ? 'ĐANG GỬI...'
-        : 'GỬI YÊU CẦU';
-    }
-  });
-
-  function normalizePhone(value) {
-    let phone = String(value || '')
-      .replace(/\D/g, '');
-
-    if (
-      phone.startsWith('84') &&
-      phone.length >= 11
-    ) {
-      phone = '0' + phone.substring(2);
-    }
-
-    return phone;
-  }
-
-  function fileToBase64(file) {
-    return new Promise(function (resolve, reject) {
-      const reader = new FileReader();
-
-      reader.onload = function () {
-        const result = String(reader.result || '');
-
-        /*
-         * FileReader tạo:
-         * data:image/jpeg;base64,ABCDEF...
-         *
-         * Apps Script chỉ cần phần sau dấu phẩy.
-         */
-        const base64 = result.includes(',')
-          ? result.split(',')[1]
-          : result;
-
-        resolve(base64);
-      };
-
-      reader.onerror = function () {
-        reject(
-          new Error('Không thể đọc ảnh đã chọn.')
-        );
-      };
-
-      reader.readAsDataURL(file);
-    });
-  }
-
-  function showStatus(message, type) {
-    statusElement.textContent = message;
-    statusElement.className =
-      'form-status ' + (type || '');
-  }
-});
-</script>
 <body data-page-type="Sửa máy hút sữa" data-campaign="seo-may-hut-sua">
   <!-- SVG icon library: trang chạy độc lập, không cần tải thư viện ngoài -->
   <svg class="svg-sprite" aria-hidden="true">
@@ -504,7 +262,23 @@ document.addEventListener('DOMContentLoaded', function () {
                 </select>
               </label>
               <div class="field-row">
-                <label>Thương hiệu<input type="text" name="brand" placeholder="Ví dụ: Spectra, Medela, Avent"></label>
+                <label>Thương hiệu
+                  <select name="brand">
+                    <option value="">Chọn thương hiệu</option>
+                    <option value="Spectra">Spectra</option>
+                    <option value="Medela">Medela</option>
+                    <option value="Philips Avent">Philips Avent</option>
+                    <option value="Fatzbaby">Fatzbaby</option>
+                    <option value="Unimom">Unimom</option>
+                    <option value="Cimilre">Cimilre</option>
+                    <option value="Rozabi">Rozabi</option>
+                    <option value="Momcozy">Momcozy</option>
+                    <option value="Pigeon">Pigeon</option>
+                    <option value="Bobbie">Bobbie</option>
+                    <option value="Moaz BéBé">Moaz BéBé</option>
+                    <option value="Khác">Khác</option>
+                  </select>
+                </label>
                 <label>Model máy<input type="text" name="model" placeholder="Ví dụ: Spectra S1"></label>
               </div>
               <label>Khu vực<input type="text" name="location" placeholder="Quận, huyện hoặc tỉnh thành"></label>
