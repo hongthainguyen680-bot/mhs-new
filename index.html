@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sửa máy hút sữa uy tín tại iHat | Kiểm tra – Báo giá – Bảo hành</title>
+  <meta name="description" content="iHat nhận kiểm tra và sửa máy hút sữa Medela, Spectra, Philips Avent, Fatzbaby, Unimom… Báo giá trước khi sửa, bảo hành rõ ràng, hỗ trợ giao nhận.">
+  <meta name="theme-color" content="#083ba4">
+  <link rel="canonical" href="https://ihat.vn/sua-may-hut-sua/">
+  <link rel="stylesheet" href="assets/css/style.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Service",
+    "name": "Sửa máy hút sữa iHat",
+    "serviceType": "Sửa chữa máy hút sữa",
+    "areaServed": "Việt Nam",
+    "provider": {
+      "@type": "LocalBusiness",
+      "name": "iHat Repair Service",
+      "url": "https://ihat.vn/",
+      "telephone": "+84928765586"
+    }
+  }
+  </script>
+</head>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const form = document.getElementById('repair-form');
+  const statusElement = document.getElementById('form-status');
+
+  if (!form || !statusElement) {
+    return;
+  }
+
+  form.addEventListener('submit', async function (event) {
+    event.preventDefault();
+
+    const endpoint = form.dataset.endpoint.trim();
+    const submitButton = form.querySelector(
+      'button[type="submit"]'
+    );
+
+    if (!endpoint) {
+      showStatus(
+        'Form chưa được kết nối Google Sheets.',
+        'error'
+      );
+      return;
+    }
+
+    const formData = new FormData(form);
+
+    const name = String(
+      formData.get('name') || ''
+    ).trim();
+
+    const phone = normalizePhone(
+      formData.get('phone')
+    );
+
+    const service = String(
+      formData.get('service') || ''
+    ).trim();
+
+    const issue = String(
+      formData.get('issue') || ''
+    ).trim();
+
+    const photoFile = formData.get('photo');
+
+    if (name.length < 2) {
+      showStatus(
+        'Vui lòng nhập họ và tên.',
+        'error'
+      );
+      return;
+    }
+
+    if (!/^0\d{9}$/.test(phone)) {
+      showStatus(
+        'Vui lòng nhập đúng số điện thoại gồm 10 số.',
+        'error'
+      );
+      return;
+    }
+
+    if (!service) {
+      showStatus(
+        'Vui lòng chọn dịch vụ.',
+        'error'
+      );
+      return;
+    }
+
+    if (
+      photoFile &&
+      photoFile.size > 5 * 1024 * 1024
+    ) {
+      showStatus(
+        'Ảnh không được vượt quá 5 MB.',
+        'error'
+      );
+      return;
+    }
+
+    const allowedTypes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp'
+    ];
+
+    if (
+      photoFile &&
+      photoFile.size > 0 &&
+      !allowedTypes.includes(photoFile.type)
+    ) {
+      showStatus(
+        'Chỉ chấp nhận ảnh JPG, PNG hoặc WebP.',
+        'error'
+      );
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+
+      let photo = null;
+
+      if (photoFile && photoFile.size > 0) {
+        const base64 = await fileToBase64(photoFile);
+
+        photo = {
+          name: photoFile.name,
+          mimeType: photoFile.type,
+          base64: base64
+        };
+      }
+
+      const payload = {
+        name: name,
+        phone: phone,
+        service: service,
+        issue: issue,
+        pageUrl: window.location.href,
+        photo: photo
+      };
+
+      /*
+       * Không đặt Content-Type: application/json.
+       * text/plain giúp tránh yêu cầu OPTIONS preflight
+       * trong nhiều môi trường hosting.
+       */
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        throw new Error(
+          'Máy chủ trả về lỗi ' + response.status
+        );
+      }
+
+      const result = await response.json();
+
+      if (!result.success) {
+        throw new Error(
+          result.message || 'Không thể lưu thông tin.'
+        );
+      }
+
+      showStatus(
+        'Đã gửi thông tin thành công. iHat sẽ liên hệ lại sớm!',
+        'success'
+      );
+
+      form.reset();
+
+      /*
+       * Có thể gửi sự kiện GA4 hoặc Meta Pixel tại đây.
+       */
+      if (typeof window.gtag === 'function') {
+        window.gtag('event', 'generate_lead', {
+          service: service
+        });
+      }
+
+    } catch (error) {
+      console.error(error);
+
+      showStatus(
+        'Chưa gửi được thông tin. Vui lòng gọi 0928 76 55 86 hoặc nhắn Zalo.',
+        'error'
+      );
+
+    } finally {
+      setSubmitting(false);
+    }
+
+    function setSubmitting(isSubmitting) {
+      if (!submitButton) {
+        return;
+      }
+
+      submitButton.disabled = isSubmitting;
+
+      submitButton.textContent = isSubmitting
+        ? 'ĐANG GỬI...'
+        : 'GỬI YÊU CẦU';
+    }
+  });
+
+  function normalizePhone(value) {
+    let phone = String(value || '')
+      .replace(/\D/g, '');
+
+    if (
+      phone.startsWith('84') &&
+      phone.length >= 11
+    ) {
+      phone = '0' + phone.substring(2);
+    }
+
+    return phone;
+  }
+
+  function fileToBase64(file) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+
+      reader.onload = function () {
+        const result = String(reader.result || '');
+
+        /*
+         * FileReader tạo:
+         * data:image/jpeg;base64,ABCDEF...
+         *
+         * Apps Script chỉ cần phần sau dấu phẩy.
+         */
+        const base64 = result.includes(',')
+          ? result.split(',')[1]
+          : result;
+
+        resolve(base64);
+      };
+
+      reader.onerror = function () {
+        reject(
+          new Error('Không thể đọc ảnh đã chọn.')
+        );
+      };
+
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function showStatus(message, type) {
+    statusElement.textContent = message;
+    statusElement.className =
+      'form-status ' + (type || '');
+  }
+});
+</script>
+<body data-page-type="Sửa máy hút sữa" data-campaign="seo-may-hut-sua">
+  <!-- SVG icon library: trang chạy độc lập, không cần tải thư viện ngoài -->
+  <svg class="svg-sprite" aria-hidden="true">
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.63a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.85.29 1.73.5 2.63.62A2 2 0 0 1 22 16.92z"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"/><path d="M8 9h8M8 13h5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5-5L12 3.6 8.4 7.2 6.1 4.9a4 4 0 0 0 5 5L4 17l3 3 7.1-7.1a4 4 0 0 0 5-5L16.8 10.2 13.2 6.6z"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><path d="M12 2v10"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="6" width="18" height="12" rx="2"/><path d="M22 10v4M6 10h6M9 7v6"/></symbol>
+    <symbol id="i-water" viewBox="0 0 24 24"><path d="M12 22a7 7 0 0 0 7-7c0-5-7-13-7-13S5 10 5 15a7 7 0 0 0 7 7z"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 2.9 1.8 17a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 2.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></symbol>
+    <symbol id="i-clipboard" viewBox="0 0 24 24"><path d="M9 5h6M9 3h6v4H9z"/><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 12h6M9 16h4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="m21 8-9 5-9-5 9-5z"/><path d="m3 8 9 5 9-5v8l-9 5-9-5z"/><path d="M12 13v8"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-truck" viewBox="0 0 24 24"><path d="M10 17h4V5H2v12h3"/><path d="M14 9h4l4 4v4h-3"/><circle cx="7.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="17.5" r="2.5"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3 6 7 .9-5 4.8 1.3 6.8L12 17l-6.3 3.5L7 13.7 2 8.9 9 8z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M16 16l-4-4-4 4M12 12v9"/><path d="M20.4 17.5A5 5 0 0 0 18 8.2 7 7 0 0 0 4.3 10.5 4.5 4.5 0 0 0 5.5 19H8"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  </svg>
+
+  <header class="site-header" id="top">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="iHat - Trang chủ">
+        <span class="brand-mark">⚙</span>
+        <span><strong>iHat</strong><small>REPAIR SERVICE</small></span>
+      </a>
+
+      <button class="menu-toggle" type="button" aria-label="Mở menu" aria-expanded="false" aria-controls="main-nav">
+        <svg><use href="#i-menu"></use></svg>
+      </button>
+
+      <nav class="main-nav" id="main-nav" aria-label="Điều hướng chính">
+        <a href="#top">Trang chủ</a>
+        <a href="#about">Về iHat</a>
+        <a href="#errors">Dịch vụ</a>
+        <a href="#pricing">Bảng giá</a>
+        <a href="#process">Quy trình</a>
+        <a href="#faq">Hướng dẫn</a>
+        <a href="#contact">Liên hệ</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="mini-action mini-phone" href="tel:0928765586" aria-label="Gọi 0928 76 55 86">
+          <svg><use href="#i-phone"></use></svg><span>0928 76 55 86</span>
+        </a>
+        <a class="mini-zalo" href="https://zalo.me/0928765586" target="_blank" rel="noopener">Zalo</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow">DỊCH VỤ</span>
+          <h1 id="hero-title">SỬA MÁY HÚT SỮA</h1>
+          <p class="hero-kicker">UY TÍN – CHUYÊN NGHIỆP – TẬN TÂM</p>
+          <span class="accent-line"></span>
+          <p class="hero-desc">Khắc phục nhanh mọi sự cố, giúp máy vận hành êm ái và ổn định trở lại.</p>
+
+          <div class="hero-benefits">
+            <span><svg><use href="#i-users"></use></svg>Kỹ thuật viên chuyên sâu</span>
+            <span><svg><use href="#i-shield"></use></svg>Bảo hành rõ ràng</span>
+            <span><svg><use href="#i-star"></use></svg>Linh kiện rõ nguồn gốc</span>
+            <span><svg><use href="#i-wrench"></use></svg>Sửa đúng lỗi, an toàn</span>
+          </div>
+
+          <div class="hero-cta">
+            <a class="btn btn-call" href="tel:0928765586">
+              <svg><use href="#i-phone"></use></svg>
+              <span><strong>GỌI NGAY 0928 76 55 86</strong><small>Tư vấn & hỗ trợ nhanh</small></span>
+            </a>
+            <a class="btn btn-zalo" href="https://zalo.me/0928765586" target="_blank" rel="noopener">
+              <span class="zalo-bubble">Zalo</span>
+              <span><strong>NHẮN ZALO</strong><small>Tư vấn miễn phí</small></span>
+            </a>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <span class="hero-orb orb-one"></span>
+          <span class="hero-orb orb-two"></span>
+          <img src="assets/images/hero-product.jpg" alt="Máy hút sữa được iHat tiếp nhận sửa chữa" width="800" height="800" fetchpriority="high">
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="trust-strip" aria-label="Thông tin tin cậy">
+          <div><svg><use href="#i-star"></use></svg><span><strong>10+ năm</strong> kinh nghiệm</span></div>
+          <div><svg><use href="#i-users"></use></svg><span><strong>10.000+</strong> máy đã sửa</span></div>
+          <div><svg><use href="#i-shield"></use></svg><span>Bảo hành đến <strong>12 tháng</strong></span></div>
+          <div><svg><use href="#i-truck"></use></svg><span>Hỗ trợ <strong>toàn quốc</strong></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="errors">
+      <div class="container">
+        <header class="section-heading">
+          <h2>LỖI THƯỜNG GẶP</h2>
+        </header>
+        <div class="error-grid">
+          <article class="feature-card"><span class="icon-circle"><svg><use href="#i-wrench"></use></svg></span><h3>Máy không hút</h3><p>Máy khởi động nhưng lực hút yếu hoặc không hút.</p></article>
+          <article class="feature-card"><span class="icon-circle"><svg><use href="#i-alert"></use></svg></span><h3>Hút yếu, chập chờn</h3><p>Lực hút yếu hoặc hoạt động không ổn định.</p></article>
+          <article class="feature-card"><span class="icon-circle"><svg><use href="#i-power"></use></svg></span><h3>Không báo nguồn</h3><p>Không lên nguồn, không hiển thị hoặc tự tắt.</p></article>
+          <article class="feature-card"><span class="icon-circle"><svg><use href="#i-water"></use></svg></span><h3>Vào nước, cháy nổ</h3><p>Máy bị vào nước, vào sữa hoặc có mùi khét.</p></article>
+          <article class="feature-card"><span class="icon-circle"><svg><use href="#i-battery"></use></svg></span><h3>Báo lỗi, kẹt</h3><p>Báo lỗi, kẹt phím hoặc ngừng khi đang chạy.</p></article>
+          <article class="feature-card"><span class="icon-circle"><svg><use href="#i-clipboard"></use></svg></span><h3>Lỗi khác</h3><p>Màn hình, nút bấm, cổng sạc và các sự cố liên quan.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section section-tight brands" aria-labelledby="brand-title">
+      <div class="container">
+        <header class="section-heading">
+          <h2 id="brand-title">CHÚNG TÔI SỬA CHỮA NHIỀU THƯƠNG HIỆU</h2>
+        </header>
+        <div class="carousel-shell brand-carousel" data-carousel data-autoplay="3200">
+          <button class="carousel-btn prev" type="button" aria-label="Xem thương hiệu trước"><svg><use href="#i-chevron"></use></svg></button>
+          <div class="brand-scroller" data-carousel-track tabindex="0" aria-label="Danh sách thương hiệu nhận sửa">
+            <div class="brand-card medela">medela<span>◆</span></div>
+            <div class="brand-card spectra">spe<span>C</span>tra</div>
+            <div class="brand-card avent">PHILIPS<br><strong>AVENT</strong></div>
+            <div class="brand-card fatz">fatz<small>baby</small></div>
+            <div class="brand-card unimom">uni'mom</div>
+            <div class="brand-card bobbie">bobbie</div>
+            <div class="brand-card omron">OMRON</div>
+            <div class="brand-card waterpik">waterpik</div>
+          </div>
+          <button class="carousel-btn next" type="button" aria-label="Xem thương hiệu tiếp theo"><svg><use href="#i-chevron"></use></svg></button>
+        </div>
+        <div class="carousel-dots brand-dots" data-carousel-dots aria-label="Vị trí slider thương hiệu"></div>
+        <p class="brand-note"><span></span> và nhiều thương hiệu khác</p>
+      </div>
+    </section>
+
+    <section class="section" id="process">
+      <div class="container">
+        <header class="section-heading"><h2>QUY TRÌNH SỬA CHỮA</h2></header>
+        <div class="process-grid">
+          <article class="process-item"><span>1</span><svg><use href="#i-box"></use></svg><h3>Tiếp nhận máy</h3><p>Kiểm tra, tư vấn nguyên nhân lỗi.</p></article>
+          <article class="process-item"><span>2</span><svg><use href="#i-clipboard"></use></svg><h3>Báo giá</h3><p>Minh bạch, rõ ràng trước khi sửa.</p></article>
+          <article class="process-item"><span>3</span><svg><use href="#i-wrench"></use></svg><h3>Sửa chữa</h3><p>Bởi kỹ thuật viên chuyên sâu.</p></article>
+          <article class="process-item"><span>4</span><svg><use href="#i-search"></use></svg><h3>Kiểm tra</h3><p>Test máy kỹ lưỡng sau sửa chữa.</p></article>
+          <article class="process-item"><span>5</span><svg><use href="#i-water"></use></svg><h3>Vệ sinh máy</h3><p>Làm sạch, khử khuẩn trước bàn giao.</p></article>
+          <article class="process-item"><span>6</span><svg><use href="#i-truck"></use></svg><h3>Bàn giao</h3><p>Hướng dẫn sử dụng và bảo quản.</p></article>
+          <article class="process-item"><span>7</span><svg><use href="#i-shield"></use></svg><h3>Bảo hành</h3><p>Hỗ trợ nhanh trong thời gian bảo hành.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section pricing-section" id="pricing">
+      <div class="container">
+        <header class="section-heading"><h2>BẢNG GIÁ SỬA THAM KHẢO</h2></header>
+        <div class="table-wrap" role="region" aria-label="Bảng giá sửa máy hút sữa" tabindex="0">
+          <table>
+            <thead><tr><th>Hạng mục</th><th>Mô tả</th><th>Phổ biến ở dòng máy</th><th>Giá tham khảo</th></tr></thead>
+            <tbody>
+              <tr><td>Không hút</td><td>Kiểm tra và sửa lỗi hút, thay linh kiện</td><td>Fatz, Spectra, Unimom</td><td>300.000đ – 600.000đ</td></tr>
+              <tr><td>Hút yếu</td><td>Kiểm tra lực hút, thay van, phễu…</td><td>Medela, Spectra, Avent</td><td>200.000đ – 400.000đ</td></tr>
+              <tr><td>Hút chập chờn</td><td>Kiểm tra bo mạch, cảm biến</td><td>Unimom, Fatz, Bobbie</td><td>250.000đ – 500.000đ</td></tr>
+              <tr><td>Không lên nguồn</td><td>Kiểm tra nguồn, pin và IC nguồn</td><td>Fatz, Unimom, Spectra</td><td>250.000đ – 600.000đ</td></tr>
+              <tr><td>Báo lỗi / Kẹt</td><td>Xử lý lỗi phần mềm, cảm biến</td><td>Avent, Spectra, Fatz</td><td>200.000đ – 400.000đ</td></tr>
+              <tr><td>Vào nước / Cháy nổ</td><td>Vệ sinh, sấy khô và sửa bo mạch</td><td>Tất cả dòng máy</td><td>300.000đ – 900.000đ</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="price-note">ⓘ Bảng giá chỉ mang tính tham khảo; giá chính xác được báo sau khi kiểm tra máy.</p>
+      </div>
+    </section>
+
+    <section class="section cases-section" aria-labelledby="cases-title">
+      <div class="container">
+        <header class="section-heading"><h2 id="cases-title">CÁC CA SỬA CHỮA THỰC TẾ</h2></header>
+        <div class="carousel-shell case-carousel" data-carousel data-autoplay="4200">
+          <button class="carousel-btn prev" type="button" aria-label="Xem ca sửa trước"><svg><use href="#i-chevron"></use></svg></button>
+          <div class="case-track" id="case-track" data-carousel-track tabindex="0">
+            <article class="case-card"><img src="assets/images/case-medela.jpg" alt="Ca sửa Medela Maxflow" loading="lazy"><div><h3>Vệ Sinh Medela Maxflow</h3><p><strong>Lỗi:</strong> Không hút</p><p><strong>Cách xử lý:</strong> Thay van, vệ sinh</p></div></article>
+            <article class="case-card"><img src="assets/images/case-spectra.jpg" alt="Ca sửa Kadimi" loading="lazy"><div><h3>Kadimi hút yếu</h3><p><strong>Lỗi:</strong> Hút yếu</p><p><strong>Cách xử lý:</strong> Thay motor</p></div></article>
+            <article class="case-card"><img src="assets/images/case-avent.jpg" alt="Ca sửa Momcozy" loading="lazy"><div><h3>Momcozy hút yếu</h3><p><strong>Lỗi:</strong> Chập chờn</p><p><strong>Cách xử lý:</strong> Sửa bo mạch</p></div></article>
+            <article class="case-card"><img src="assets/images/case-fatz.jpg" alt="Ca sửa Fatzbaby 11 Plus" loading="lazy"><div><h3>Fatz Resonance 11 Plus hút yếu</h3><p><strong>Lỗi:</strong> Hút yếu</p><p><strong>Cách xử lý:</strong> Motor, Thay van, vệ sinh</p></div></article>
+            <article class="case-card"><img src="assets/images/case-unimom.jpg" alt="Ca sửa Moaz" loading="lazy"><div><h3>Moaz Sạc không vào</h3><p><strong>Lỗi:</strong> Sạc không vào</p><p><strong>Cách xử lý:</strong> Pin, chân sạc</p></div></article>
+          </div>
+          <button class="carousel-btn next" type="button" aria-label="Xem ca sửa tiếp theo"><svg><use href="#i-chevron"></use></svg></button>
+        </div>
+        <div class="carousel-dots" data-carousel-dots aria-label="Vị trí slider ca sửa thực tế"></div>
+      </div>
+    </section>
+
+    <section class="why-section" id="about">
+      <div class="container">
+        <header class="section-heading light"><h2>VÌ SAO CHỌN iHAT?</h2></header>
+        <div class="why-grid">
+          <article><svg><use href="#i-wrench"></use></svg><h3>Kỹ thuật chuyên sâu</h3><p>Kinh nghiệm trên 10 năm.</p></article>
+          <article><svg><use href="#i-shield"></use></svg><h3>Linh kiện rõ nguồn gốc</h3><p>Chất lượng và an toàn.</p></article>
+          <article><svg><use href="#i-clock"></use></svg><h3>Sửa nhanh, lấy ngay</h3><p>Tiện lợi, tiết kiệm thời gian.</p></article>
+          <article><svg><use href="#i-clipboard"></use></svg><h3>Bảo hành rõ ràng</h3><p>Lên đến 12 tháng.</p></article>
+          <article><svg><use href="#i-star"></use></svg><h3>Giá cả hợp lý</h3><p>Minh bạch, không phát sinh.</p></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="section contact-section" id="contact">
+      <div class="container contact-grid">
+        <div id="faq">
+          <header class="section-heading align-left"><h2>CÂU HỎI THƯỜNG GẶP</h2></header>
+          <div class="faq-list">
+            <details><summary>Sửa máy hút sữa có được bảo hành không?</summary><p>Có. Thời gian bảo hành tùy hạng mục và linh kiện, được ghi rõ khi bàn giao.</p></details>
+            <details><summary>Thời gian sửa chữa mất bao lâu?</summary><p>Lỗi đơn giản có thể xử lý trong ngày. Lỗi nguồn hoặc bo mạch thường cần 1–3 ngày.</p></details>
+            <details><summary>Chi phí sửa chữa được tính như thế nào?</summary><p>Kỹ thuật viên kiểm tra trước, xác định nguyên nhân và chỉ tiến hành sau khi khách đồng ý báo giá.</p></details>
+            <details><summary>Có nhận sửa máy gửi từ tỉnh không?</summary><p>Có. iHat hỗ trợ hướng dẫn đóng gói và tiếp nhận qua đơn vị vận chuyển.</p></details>
+          </div>
+        </div>
+
+        <div class="form-area">
+          <header class="section-heading align-left"><h2>LIÊN HỆ TƯ VẤN – BÁO GIÁ</h2></header>
+          <div class="form-card">
+            <form id="repair-form" data-endpoint="https://script.google.com/macros/s/AKfycbzFJCjkg-DCdlv_txTcXOXgsdaZ9KyrW78aTX2I_zah7hkctk77lbv3VK3yh9bElrPf4w/exec" novalidate>
+              <div class="field-row">
+                <label>Họ và tên <span>*</span><input type="text" name="name" required placeholder="Nhập họ tên"></label>
+                <label>Số điện thoại <span>*</span><input type="tel" name="phone" required inputmode="tel" placeholder="Nhập số điện thoại"></label>
+              </div>
+              <label>Chọn dịch vụ
+                <select name="service" required>
+                  <option value="Sửa máy hút sữa">Sửa máy hút sữa</option>
+                  <option value="Sửa máy tăm nước">Sửa máy tăm nước</option>
+                  <option value="Sửa bàn chải điện">Sửa bàn chải điện</option>
+                  <option value="Sửa máy đo huyết áp">Sửa máy đo huyết áp</option>
+                  <option value="Sửa máy massage">Sửa máy massage</option>
+                </select>
+              </label>
+              <div class="field-row">
+                <label>Thương hiệu<input type="text" name="brand" placeholder="Ví dụ: Spectra, Medela, Avent"></label>
+                <label>Model máy<input type="text" name="model" placeholder="Ví dụ: Spectra S1"></label>
+              </div>
+              <label>Khu vực<input type="text" name="location" placeholder="Quận, huyện hoặc tỉnh thành"></label>
+              <label>Mô tả tình trạng máy<textarea name="issue" rows="4" placeholder="Ví dụ: máy không hút, hút yếu, báo lỗi..."></textarea></label>
+              <label>Ghi chú thêm<textarea name="note" rows="2" placeholder="Thời gian thuận tiện liên hệ hoặc thông tin cần lưu ý"></textarea></label>
+              <label class="upload-field"><svg><use href="#i-upload"></use></svg><span>Đính kèm ảnh thiết bị — JPG, PNG, WebP, tối đa 5 MB</span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>
+              <p class="form-privacy">Thông tin chỉ được dùng để liên hệ tư vấn và kiểm tra tình trạng thiết bị.</p>
+              <div class="form-actions">
+                <button class="btn btn-primary" type="submit">GỬI YÊU CẦU</button>
+                <a class="btn btn-outline" href="https://zalo.me/0928765586" target="_blank" rel="noopener"><span class="zalo-bubble small">Zalo</span> NHẮN ZALO</a>
+              </div>
+              <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+            </form>
+            <img class="technician" src="assets/images/technician.jpg?v=2" alt="Kỹ thuật viên iHat tư vấn sửa máy" loading="lazy">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="final-cta">
+      <div class="container final-cta-inner">
+        <div><h2>MÁY HÚT SỮA HỎNG – CÓ iHAT LO</h2><p>Nhận sửa chữa, bảo hành tận nơi và hỗ trợ toàn quốc.</p></div>
+        <a class="btn btn-outline-light" href="#errors">XEM CHI TIẾT DỊCH VỤ <svg><use href="#i-chevron"></use></svg></a>
+      </div>
+      <div class="container final-features">
+        <span><svg><use href="#i-truck"></use></svg><b>Có mặt toàn quốc</b><small>Nhận máy & giao tận nơi</small></span>
+        <span><svg><use href="#i-chat"></use></svg><b>Hỗ trợ nhanh</b><small>Tư vấn 7 ngày/tuần</small></span>
+        <span><svg><use href="#i-star"></use></svg><b>Sửa tận tâm</b><small>Đặt chất lượng lên hàng đầu</small></span>
+        <span><svg><use href="#i-box"></use></svg><b>An toàn, tiện lợi</b><small>Đóng gói cẩn thận khi gửi</small></span>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container"><p>© <span id="year"></span> iHat Repair Service. Nội dung giá mang tính tham khảo.</p><button class="back-to-top" id="back-to-top" type="button" aria-label="Lên đầu trang">Lên đầu trang ↑</button></div>
+  </footer>
+
+  <div class="mobile-sticky" aria-label="Liên hệ nhanh">
+    <a class="sticky-call" href="tel:0928765586"><svg><use href="#i-phone"></use></svg><span><strong>GỌI NGAY 0928 76 55 86</strong><small>Tư vấn & hỗ trợ nhanh</small></span></a>
+    <a class="sticky-zalo" href="https://zalo.me/0928765586" target="_blank" rel="noopener"><span class="zalo-bubble">Zalo</span><span><strong>NHẮN ZALO</strong><small>Tư vấn miễn phí</small></span></a>
+  </div>
+
+  <script src="assets/js/main.js"></script>
+</body>
+</html>
